@@ -1,6 +1,6 @@
 <?php
-require_once __DIR__ . '/../rest/dao/CartDao.php';
-require_once __DIR__ . '/../rest/dao/ProductDao.php';
+require_once __DIR__ . '/../dao/CartDao.php';
+require_once __DIR__ . '/../dao/ProductDao.php';
 
 class CartService {
     private $cartDao;

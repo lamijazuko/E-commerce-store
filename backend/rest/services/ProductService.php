@@ -1,5 +1,5 @@
 <?php
-require_once __DIR__ . '/../rest/dao/ProductDao.php';
+require_once __DIR__ . '/../dao/ProductDao.php';
 
 class ProductService {
     private $productDao;

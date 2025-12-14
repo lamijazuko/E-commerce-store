@@ -13,15 +13,23 @@ async function loadProductsAndCategories() {
         ]);
         
         if (productsRes.success && productsRes.data.data) {
-            products = productsRes.data.data.map(p => ({
-                id: p.product_id,
-                name: p.name,
-                price: parseFloat(p.price),
-                image: p.image_url || 'https://via.placeholder.com/300x200?text=No+Image',
-                category_id: p.category_id,
-                description: p.description || '',
-                rating: 4.5 // Default rating, can fetch from reviews API if needed
-            }));
+            products = productsRes.data.data.map(p => {
+                // Ensure image URL has proper protocol, fix partial URLs
+                let imageUrl = p.image_url || 'https://via.placeholder.com/300x200?text=No+Image';
+                if (imageUrl && !imageUrl.startsWith('http://') && !imageUrl.startsWith('https://')) {
+                    // If it's a partial URL (like "300x200?text=No+Image"), prepend the full placeholder URL
+                    imageUrl = 'https://via.placeholder.com/' + imageUrl;
+                }
+                return {
+                    id: p.product_id,
+                    name: p.name,
+                    price: parseFloat(p.price),
+                    image: imageUrl,
+                    category_id: p.category_id,
+                    description: p.description || '',
+                    rating: 4.5 // Default rating, can fetch from reviews API if needed
+                };
+            });
         }
         
         if (categoriesRes.success && categoriesRes.data.data) {
@@ -491,11 +499,17 @@ async function showProductDetail(productId) {
             const response = await window.API.Products.getById(productId);
             if (response.success && response.data.data) {
                 const p = response.data.data;
+                // Ensure image URL has proper protocol, fix partial URLs
+                let imageUrl = p.image_url || 'https://via.placeholder.com/300x200?text=No+Image';
+                if (imageUrl && !imageUrl.startsWith('http://') && !imageUrl.startsWith('https://')) {
+                    // If it's a partial URL (like "300x200?text=No+Image"), prepend the full placeholder URL
+                    imageUrl = 'https://via.placeholder.com/' + imageUrl;
+                }
                 product = {
                     id: p.product_id,
                     name: p.name,
                     price: parseFloat(p.price),
-                    image: p.image_url || 'https://via.placeholder.com/300x200?text=No+Image',
+                    image: imageUrl,
                     category_id: p.category_id,
                     description: p.description || '',
                     rating: 4.5
@@ -714,7 +728,7 @@ function loadCartPage() {
                                     <strong>${formatPrice(calculateCartTotal() + (calculateCartTotal() > 50 ? 0 : 9.99) + (calculateCartTotal() * 0.08))}</strong>
                                 </div>
                                 <div class="d-grid gap-2">
-                                    <button class="btn btn-primary btn-lg" onclick="showToast('Checkout functionality would be implemented here!', 'info')">
+                                    <button class="btn btn-primary btn-lg" onclick="proceedToCheckout()">
                                         <i class="fas fa-credit-card me-2"></i>Proceed to Checkout
                                     </button>
                                     <a href="#" class="btn btn-outline-primary" onclick="showPage('products')">
@@ -734,6 +748,326 @@ function loadCartPage() {
         pageContent.classList.add('active');
     }, 100);
 }
+
+// Checkout Page
+async function loadCheckoutPage() {
+    const mainContent = document.getElementById('main-content');
+    
+    // Check if user is logged in
+    if (!user) {
+        showToast('Please login to proceed with checkout', 'warning');
+        showPage('login');
+        return;
+    }
+    
+    // Check if cart is empty
+    if (cart.length === 0) {
+        showToast('Your cart is empty', 'info');
+        showPage('cart');
+        return;
+    }
+    
+    const subtotal = calculateCartTotal();
+    const shipping = subtotal > 50 ? 0 : 9.99;
+    const tax = subtotal * 0.08;
+    const total = subtotal + shipping + tax;
+    
+    // Get user's address if available
+    const userAddress = user.address || '';
+    
+    mainContent.innerHTML = `
+        <div class="page-content fade-in">
+            <div class="container py-5">
+                <div class="row">
+                    <div class="col-12">
+                        <h1 class="mb-4">Checkout</h1>
+                        <nav aria-label="breadcrumb">
+                            <ol class="breadcrumb">
+                                <li class="breadcrumb-item"><a href="#" onclick="showPage('cart')">Cart</a></li>
+                                <li class="breadcrumb-item active">Checkout</li>
+                            </ol>
+                        </nav>
+                    </div>
+                </div>
+
+                <div class="row">
+                    <div class="col-lg-8">
+                        <div class="card mb-4">
+                            <div class="card-header">
+                                <h5 class="mb-0"><i class="fas fa-shipping-fast me-2"></i>Shipping Information</h5>
+                            </div>
+                            <div class="card-body">
+                                <form id="checkoutForm">
+                                    <div class="row mb-3">
+                                        <div class="col-md-6">
+                                            <label for="firstName" class="form-label">First Name *</label>
+                                            <input type="text" class="form-control" id="firstName" required>
+                                        </div>
+                                        <div class="col-md-6">
+                                            <label for="lastName" class="form-label">Last Name *</label>
+                                            <input type="text" class="form-control" id="lastName" required>
+                                        </div>
+                                    </div>
+                                    <div class="mb-3">
+                                        <label for="email" class="form-label">Email *</label>
+                                        <input type="email" class="form-control" id="checkoutEmail" value="${user.email || ''}" required>
+                                    </div>
+                                    <div class="mb-3">
+                                        <label for="phone" class="form-label">Phone Number *</label>
+                                        <input type="tel" class="form-control" id="phone" required>
+                                    </div>
+                                    <div class="mb-3">
+                                        <label for="address" class="form-label">Shipping Address *</label>
+                                        <input type="text" class="form-control" id="address" value="${userAddress}" required>
+                                    </div>
+                                    <div class="row mb-3">
+                                        <div class="col-md-6">
+                                            <label for="city" class="form-label">City *</label>
+                                            <input type="text" class="form-control" id="city" required>
+                                        </div>
+                                        <div class="col-md-6">
+                                            <label for="zipCode" class="form-label">ZIP Code *</label>
+                                            <input type="text" class="form-control" id="zipCode" required>
+                                        </div>
+                                    </div>
+                                    <div class="mb-3">
+                                        <label for="country" class="form-label">Country *</label>
+                                        <input type="text" class="form-control" id="country" value="United States" required>
+                                    </div>
+                                    <div class="form-check mb-3">
+                                        <input class="form-check-input" type="checkbox" id="sameAsBilling" checked>
+                                        <label class="form-check-label" for="sameAsBilling">
+                                            Billing address same as shipping address
+                                        </label>
+                                    </div>
+                                </form>
+                            </div>
+                        </div>
+
+                        <div class="card">
+                            <div class="card-header">
+                                <h5 class="mb-0"><i class="fas fa-money-bill-wave me-2"></i>Payment Method</h5>
+                            </div>
+                            <div class="card-body">
+                                <div class="alert alert-info">
+                                    <i class="fas fa-info-circle me-2"></i>
+                                    <strong>Cash on Delivery:</strong> Payment will be collected when your order is delivered.
+                                </div>
+                            </div>
+                        </div>
+                    </div>
+
+                    <div class="col-lg-4">
+                        <div class="card">
+                            <div class="card-header">
+                                <h5 class="mb-0">Order Summary</h5>
+                            </div>
+                            <div class="card-body">
+                                <div class="mb-3">
+                                    <h6>Items (${cart.length})</h6>
+                                    ${cart.map(item => `
+                                        <div class="d-flex justify-content-between mb-2">
+                                            <span>${item.name} x${item.quantity}</span>
+                                            <span>${formatPrice(item.price * item.quantity)}</span>
+                                        </div>
+                                    `).join('')}
+                                </div>
+                                <hr>
+                                <div class="d-flex justify-content-between mb-2">
+                                    <span>Subtotal:</span>
+                                    <span>${formatPrice(subtotal)}</span>
+                                </div>
+                                <div class="d-flex justify-content-between mb-2">
+                                    <span>Shipping:</span>
+                                    <span>${shipping === 0 ? 'Free' : formatPrice(shipping)}</span>
+                                </div>
+                                <div class="d-flex justify-content-between mb-2">
+                                    <span>Tax:</span>
+                                    <span>${formatPrice(tax)}</span>
+                                </div>
+                                <hr>
+                                <div class="d-flex justify-content-between mb-3">
+                                    <strong>Total:</strong>
+                                    <strong>${formatPrice(total)}</strong>
+                                </div>
+                                <button class="btn btn-primary btn-lg w-100" onclick="processCheckout()">
+                                    <i class="fas fa-lock me-2"></i>Place Order
+                                </button>
+                                <a href="#" class="btn btn-outline-secondary w-100 mt-2" onclick="showPage('cart')">
+                                    <i class="fas fa-arrow-left me-2"></i>Back to Cart
+                                </a>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+            </div>
+        </div>
+    `;
+    
+    
+    setTimeout(() => {
+        const pageContent = mainContent.querySelector('.page-content');
+        if (pageContent) {
+            pageContent.classList.add('active');
+        }
+    }, 100);
+}
+
+// Process checkout
+async function processCheckout() {
+    // Validate form
+    const form = document.getElementById('checkoutForm');
+    if (!form || !form.checkValidity()) {
+        if (form) form.reportValidity();
+        return;
+    }
+    
+    try {
+        showToast('Processing your order...', 'info');
+        
+        // Calculate totals
+        const subtotal = calculateCartTotal();
+        const shipping = subtotal > 50 ? 0 : 9.99;
+        const tax = subtotal * 0.08;
+        const total = subtotal + shipping + tax;
+        
+        // Sync cart with backend first
+        await syncCartToBackend();
+        
+        // Prepare order items from cart
+        const orderItems = cart.map(item => ({
+            product_id: item.id,
+            quantity: item.quantity
+        }));
+        
+        // Create order via API with items
+        const orderResponse = await window.API.Orders.create({
+            total_price: total,
+            status: 'Pending',
+            items: orderItems
+        });
+        
+        if (orderResponse.success && orderResponse.data.data) {
+            const order = orderResponse.data.data;
+            
+            // Clear cart
+            cart = [];
+            localStorage.removeItem('cart');
+            updateCartCount();
+            
+            // Clear backend cart
+            if (user && user.user_id) {
+                try {
+                    await window.API.Cart.clearCart(user.user_id);
+                } catch (error) {
+                    console.error('Error clearing backend cart:', error);
+                }
+            }
+            
+            // Show order confirmation
+            showOrderConfirmation(order);
+        } else {
+            showToast(orderResponse.data?.message || 'Failed to create order. Please try again.', 'danger');
+        }
+    } catch (error) {
+        console.error('Checkout error:', error);
+        showToast('An error occurred during checkout. Please try again.', 'danger');
+    }
+}
+
+// Sync localStorage cart to backend
+async function syncCartToBackend() {
+    if (!user || !user.user_id || cart.length === 0) {
+        return;
+    }
+    
+    try {
+        // Clear backend cart first
+        await window.API.Cart.clearCart(user.user_id);
+        
+        // Add all items from localStorage cart to backend
+        for (const item of cart) {
+            try {
+                await window.API.Cart.addItem({
+                    product_id: item.id,
+                    quantity: item.quantity
+                });
+            } catch (error) {
+                console.error(`Error adding item ${item.id} to backend cart:`, error);
+            }
+        }
+    } catch (error) {
+        console.error('Error syncing cart to backend:', error);
+        // Don't throw - allow checkout to continue even if sync fails
+    }
+}
+
+// Show order confirmation
+window.showOrderConfirmation = function showOrderConfirmation(order) {
+    const mainContent = document.getElementById('main-content');
+    
+    mainContent.innerHTML = `
+        <div class="page-content fade-in">
+            <div class="container py-5">
+                <div class="row justify-content-center">
+                    <div class="col-md-8">
+                        <div class="card text-center">
+                            <div class="card-body py-5">
+                                <div class="mb-4">
+                                    <i class="fas fa-check-circle fa-5x text-success"></i>
+                                </div>
+                                <h1 class="mb-3">Order Confirmed!</h1>
+                                <p class="lead text-muted mb-4">
+                                    Thank you for your purchase. Your order has been received and is being processed.
+                                </p>
+                                <div class="alert alert-info">
+                                    <strong>Order ID:</strong> #${order.order_id}<br>
+                                    <strong>Order Date:</strong> ${new Date(order.order_date || Date.now()).toLocaleDateString()}<br>
+                                    <strong>Total:</strong> ${formatPrice(order.total_price)}<br>
+                                    <strong>Status:</strong> ${order.status || 'Pending'}
+                                </div>
+                                <div class="mt-4">
+                                    <a href="#" class="btn btn-primary btn-lg me-2" onclick="showPage('orders')">
+                                        <i class="fas fa-list me-2"></i>View My Orders
+                                    </a>
+                                    <a href="#" class="btn btn-outline-primary btn-lg" onclick="showPage('home')">
+                                        <i class="fas fa-home me-2"></i>Continue Shopping
+                                    </a>
+                                </div>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+            </div>
+        </div>
+    `;
+    
+    setTimeout(() => {
+        const pageContent = mainContent.querySelector('.page-content');
+        if (pageContent) {
+            pageContent.classList.add('active');
+        }
+    }, 100);
+}
+
+// Proceed to checkout (called from cart page)
+function proceedToCheckout() {
+    if (!user) {
+        showToast('Please login to proceed with checkout', 'warning');
+        showPage('login');
+        return;
+    }
+    
+    if (cart.length === 0) {
+        showToast('Your cart is empty', 'info');
+        return;
+    }
+    
+    showPage('checkout');
+}
+
+// Make function globally accessible
+window.proceedToCheckout = proceedToCheckout;
 
 // Login Page
 function loadLoginPage() {
@@ -1027,9 +1361,257 @@ async function loadOrdersPage() {
     }, 100);
 }
 
-function viewOrderDetails(orderId) {
-    showToast(`Viewing order ${orderId} details - to be implemented`, 'info');
+// View order details
+async function viewOrderDetails(orderId) {
+    if (!user) {
+        showToast('Please login to view order details', 'warning');
+        showPage('login');
+        return;
+    }
+    
+    const mainContent = document.getElementById('main-content');
+    mainContent.innerHTML = `
+        <div class="page-content fade-in">
+            <div class="container py-5">
+                <div class="row">
+                    <div class="col-12">
+                        <div class="text-center py-5">
+                            <div class="spinner-border text-primary" role="status">
+                                <span class="visually-hidden">Loading...</span>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+            </div>
+        </div>
+    `;
+    
+    try {
+        const response = await window.API.Orders.getById(orderId);
+        
+        if (!response.success || !response.data.data) {
+            showToast('Order not found', 'danger');
+            showPage('orders');
+            return;
+        }
+        
+        const order = response.data.data;
+        const items = order.items || [];
+        
+        // Calculate totals from items if available
+        let subtotal = 0;
+        if (items.length > 0) {
+            subtotal = items.reduce((sum, item) => sum + parseFloat(item.total_price || 0), 0);
+        } else {
+            subtotal = parseFloat(order.total_price || 0);
+        }
+        
+        const shipping = subtotal > 50 ? 0 : 9.99;
+        const tax = subtotal * 0.08;
+        const total = parseFloat(order.total_price || (subtotal + shipping + tax));
+        
+        // Get status badge color
+        const statusColors = {
+            'Pending': 'warning',
+            'Processing': 'info',
+            'Shipped': 'primary',
+            'Delivered': 'success',
+            'Cancelled': 'danger'
+        };
+        const statusColor = statusColors[order.status] || 'secondary';
+        
+        mainContent.innerHTML = `
+            <div class="page-content fade-in">
+                <div class="container py-5">
+                    <div class="row">
+                        <div class="col-12">
+                            <nav aria-label="breadcrumb" class="mb-4">
+                                <ol class="breadcrumb">
+                                    <li class="breadcrumb-item"><a href="#" onclick="showPage('orders')">My Orders</a></li>
+                                    <li class="breadcrumb-item active">Order #${order.order_id}</li>
+                                </ol>
+                            </nav>
+                            <div class="d-flex justify-content-between align-items-center mb-4">
+                                <h1 class="mb-0">Order Details</h1>
+                                <span class="badge bg-${statusColor} fs-6">${order.status || 'Pending'}</span>
+                            </div>
+                        </div>
+                    </div>
+
+                    <div class="row">
+                        <div class="col-lg-8">
+                            <div class="card mb-4">
+                                <div class="card-header">
+                                    <h5 class="mb-0"><i class="fas fa-shopping-bag me-2"></i>Order Information</h5>
+                                </div>
+                                <div class="card-body">
+                                    <div class="row mb-3">
+                                        <div class="col-md-6">
+                                            <strong>Order ID:</strong> #${order.order_id}
+                                        </div>
+                                        <div class="col-md-6">
+                                            <strong>Order Date:</strong> ${new Date(order.order_date || Date.now()).toLocaleString()}
+                                        </div>
+                                    </div>
+                                    <div class="row">
+                                        <div class="col-md-6">
+                                            <strong>Status:</strong> <span class="badge bg-${statusColor}">${order.status || 'Pending'}</span>
+                                        </div>
+                                        <div class="col-md-6">
+                                            <strong>Total Amount:</strong> ${formatPrice(total)}
+                                        </div>
+                                    </div>
+                                </div>
+                            </div>
+
+                            <div class="card mb-4">
+                                <div class="card-header">
+                                    <h5 class="mb-0"><i class="fas fa-box me-2"></i>Order Items</h5>
+                                </div>
+                                <div class="card-body">
+                                    ${items.length > 0 ? `
+                                        <div class="table-responsive">
+                                            <table class="table table-hover">
+                                                <thead>
+                                                    <tr>
+                                                        <th>Product</th>
+                                                        <th>Price</th>
+                                                        <th>Quantity</th>
+                                                        <th class="text-end">Total</th>
+                                                    </tr>
+                                                </thead>
+                                                <tbody>
+                                                    ${items.map(item => `
+                                                        <tr>
+                                                            <td>
+                                                                <div class="d-flex align-items-center">
+                                                                    <div class="flex-grow-1">
+                                                                        <strong>Product #${item.product_id}</strong>
+                                                                    </div>
+                                                                </div>
+                                                            </td>
+                                                            <td>${formatPrice(item.unit_price || 0)}</td>
+                                                            <td>${item.quantity || 1}</td>
+                                                            <td class="text-end"><strong>${formatPrice(item.total_price || 0)}</strong></td>
+                                                        </tr>
+                                                    `).join('')}
+                                                </tbody>
+                                            </table>
+                                        </div>
+                                    ` : `
+                                        <div class="alert alert-info">
+                                            <i class="fas fa-info-circle me-2"></i>No items found for this order.
+                                        </div>
+                                    `}
+                                </div>
+                            </div>
+                        </div>
+
+                        <div class="col-lg-4">
+                            <div class="card">
+                                <div class="card-header">
+                                    <h5 class="mb-0">Order Summary</h5>
+                                </div>
+                                <div class="card-body">
+                                    <div class="d-flex justify-content-between mb-2">
+                                        <span>Subtotal:</span>
+                                        <span>${formatPrice(subtotal)}</span>
+                                    </div>
+                                    <div class="d-flex justify-content-between mb-2">
+                                        <span>Shipping:</span>
+                                        <span>${shipping === 0 ? 'Free' : formatPrice(shipping)}</span>
+                                    </div>
+                                    <div class="d-flex justify-content-between mb-2">
+                                        <span>Tax:</span>
+                                        <span>${formatPrice(tax)}</span>
+                                    </div>
+                                    <hr>
+                                    <div class="d-flex justify-content-between mb-3">
+                                        <strong>Total:</strong>
+                                        <strong>${formatPrice(total)}</strong>
+                                    </div>
+                                    <div class="d-grid gap-2">
+                                        <button class="btn btn-outline-primary" onclick="showPage('orders')">
+                                            <i class="fas fa-arrow-left me-2"></i>Back to Orders
+                                        </button>
+                                    </div>
+                                </div>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+            </div>
+        `;
+        
+        // Load product details for items
+        if (items.length > 0) {
+            await loadProductDetailsForOrder(items);
+        }
+        
+    } catch (error) {
+        console.error('Error loading order details:', error);
+        showToast('Error loading order details. Please try again.', 'danger');
+        showPage('orders');
+    }
+    
+    setTimeout(() => {
+        const pageContent = mainContent.querySelector('.page-content');
+        if (pageContent) {
+            pageContent.classList.add('active');
+        }
+    }, 100);
 }
+
+// Load product details for order items
+async function loadProductDetailsForOrder(items) {
+    const productPromises = items.map(async (item) => {
+        try {
+            const productResponse = await window.API.Products.getById(item.product_id);
+            if (productResponse.success && productResponse.data.data) {
+                return productResponse.data.data;
+            }
+        } catch (error) {
+            console.error(`Error loading product ${item.product_id}:`, error);
+        }
+        return null;
+    });
+    
+    const products = await Promise.all(productPromises);
+    
+    // Update the table with product names and images
+    const tableBody = document.querySelector('.table tbody');
+    if (tableBody) {
+        tableBody.innerHTML = items.map((item, index) => {
+            const product = products[index];
+            const productName = product ? product.name : `Product #${item.product_id}`;
+            const productImage = product ? (product.image_url || 'https://via.placeholder.com/50x50?text=No+Image') : 'https://via.placeholder.com/50x50?text=No+Image';
+            let safeImage = productImage;
+            if (safeImage && !safeImage.startsWith('http://') && !safeImage.startsWith('https://')) {
+                safeImage = 'https://via.placeholder.com/' + safeImage;
+            }
+            
+            return `
+                <tr>
+                    <td>
+                        <div class="d-flex align-items-center">
+                            <img src="${safeImage}" alt="${productName}" class="me-3" style="width: 50px; height: 50px; object-fit: cover; border-radius: 4px;" onerror="this.src='https://via.placeholder.com/50x50?text=No+Image'">
+                            <div class="flex-grow-1">
+                                <strong>${productName}</strong>
+                                ${product ? `<br><small class="text-muted">${product.description ? product.description.substring(0, 50) + '...' : ''}</small>` : ''}
+                            </div>
+                        </div>
+                    </td>
+                    <td>${formatPrice(item.unit_price || 0)}</td>
+                    <td>${item.quantity || 1}</td>
+                    <td class="text-end"><strong>${formatPrice(item.total_price || 0)}</strong></td>
+                </tr>
+            `;
+        }).join('');
+    }
+}
+
+// Make function globally accessible
+window.viewOrderDetails = viewOrderDetails;
 
 // About Page
 function loadAboutPage() {

@@ -4,7 +4,7 @@
 // GET /api/orders - Get all orders (Admin only)
 Flight::route('GET /api/orders', function() {
     try {
-        require_once __DIR__ . '/../middleware/AuthorizationMiddleware.php';
+        require_once __DIR__ . '/../../middleware/AuthorizationMiddleware.php';
         AuthorizationMiddleware::requireAdmin();
         
         $service = new OrderService();
@@ -18,7 +18,7 @@ Flight::route('GET /api/orders', function() {
 // GET /api/orders/:id - Get order by ID (Admin or owner)
 Flight::route('GET /api/orders/@id', function($id) {
     try {
-        require_once __DIR__ . '/../middleware/AuthMiddleware.php';
+        require_once __DIR__ . '/../../middleware/AuthMiddleware.php';
         $currentUser = AuthMiddleware::authenticate();
         
         if (!$currentUser) {
@@ -27,7 +27,12 @@ Flight::route('GET /api/orders/@id', function($id) {
         }
         
         $service = new OrderService();
-        $order = $service->getOrderById($id);
+        $order = $service->getOrderWithItems($id);
+        
+        if (!$order) {
+            Flight::json(['error' => true, 'message' => 'Order not found'], 404);
+            return;
+        }
         
         // Admin can view any order, users can only view their own
         if ($currentUser['role'] !== 'admin' && $order['user_id'] != $currentUser['user_id']) {
@@ -44,7 +49,7 @@ Flight::route('GET /api/orders/@id', function($id) {
 // GET /api/orders/user/:userId - Get orders by user ID (Owner or Admin)
 Flight::route('GET /api/orders/user/@userId', function($userId) {
     try {
-        require_once __DIR__ . '/../middleware/AuthMiddleware.php';
+        require_once __DIR__ . '/../../middleware/AuthMiddleware.php';
         $currentUser = AuthMiddleware::authenticate();
         
         if (!$currentUser) {
@@ -67,23 +72,25 @@ Flight::route('GET /api/orders/user/@userId', function($userId) {
 });
 
 // POST /api/orders - Create new order (Authenticated users only)
-Flight::route('POST /api/orders', function() {
+Flight::post('/api/orders', function() {
     try {
-        require_once __DIR__ . '/../middleware/AuthMiddleware.php';
+        require_once __DIR__ . '/../../middleware/AuthMiddleware.php';
         $user = AuthMiddleware::authenticate();
         if (!$user) {
             Flight::json(['error' => true, 'message' => 'Authentication required'], 401);
+            Flight::stop();
             return;
         }
         Flight::set('user', $user);
         
-        require_once __DIR__ . '/../middleware/ValidationMiddleware.php';
+        require_once __DIR__ . '/../../middleware/ValidationMiddleware.php';
         $data = ValidationMiddleware::validateJson(
             ['total_price'],
             ['total_price' => ['numeric' => true, 'positive' => true]]
         );
         
         if ($data === null) {
+            Flight::stop();
             return;
         }
         
@@ -101,7 +108,7 @@ Flight::route('POST /api/orders', function() {
 // PUT /api/orders/:id - Update order (Admin only - users cannot modify orders after creation)
 Flight::route('PUT /api/orders/@id', function($id) {
     try {
-        require_once __DIR__ . '/../middleware/AuthorizationMiddleware.php';
+        require_once __DIR__ . '/../../middleware/AuthorizationMiddleware.php';
         AuthorizationMiddleware::requireAdmin();
         
         $data = json_decode(Flight::request()->getBody(), true);
@@ -116,7 +123,7 @@ Flight::route('PUT /api/orders/@id', function($id) {
 // PUT /api/orders/:id/status - Update order status (Admin only)
 Flight::route('PUT /api/orders/@id/status', function($id) {
     try {
-        require_once __DIR__ . '/../middleware/AuthorizationMiddleware.php';
+        require_once __DIR__ . '/../../middleware/AuthorizationMiddleware.php';
         AuthorizationMiddleware::requireAdmin();
         
         $data = json_decode(Flight::request()->getBody(), true);
@@ -132,7 +139,7 @@ Flight::route('PUT /api/orders/@id/status', function($id) {
 // DELETE /api/orders/:id - Delete order (Admin only)
 Flight::route('DELETE /api/orders/:id', function($id) {
     try {
-        require_once __DIR__ . '/../middleware/AuthorizationMiddleware.php';
+        require_once __DIR__ . '/../../middleware/AuthorizationMiddleware.php';
         AuthorizationMiddleware::requireAdmin();
         
         $service = new OrderService();

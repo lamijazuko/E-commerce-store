@@ -339,23 +339,51 @@ async function loadAdminOrders() {
         const tbody = document.getElementById('orders-table-body');
         
         if (response.success && response.data.data) {
-            tbody.innerHTML = response.data.data.map(order => `
-                <tr>
-                    <td>${order.order_id}</td>
-                    <td>User #${order.user_id}</td>
-                    <td>$${parseFloat(order.total_price).toFixed(2)}</td>
-                    <td><span class="badge bg-info">${order.status}</span></td>
-                    <td>${new Date(order.order_date).toLocaleDateString()}</td>
-                    <td>
-                        <button class="btn btn-sm btn-outline-primary" onclick="viewOrder(${order.order_id})">
-                            <i class="fas fa-eye"></i>
-                        </button>
-                        <button class="btn btn-sm btn-outline-success" onclick="updateOrderStatus(${order.order_id})">
-                            <i class="fas fa-edit"></i>
-                        </button>
-                    </td>
-                </tr>
-            `).join('');
+            // Load user names for all orders
+            const orderPromises = response.data.data.map(async (order) => {
+                let userName = `User #${order.user_id}`;
+                try {
+                    const userResponse = await window.API.Users.getById(order.user_id);
+                    if (userResponse.success && userResponse.data.data) {
+                        userName = userResponse.data.data.name || userName;
+                    }
+                } catch (error) {
+                    console.error(`Error loading user ${order.user_id}:`, error);
+                }
+                return { ...order, userName };
+            });
+            
+            const ordersWithUsers = await Promise.all(orderPromises);
+            
+            // Status badge colors
+            const statusColors = {
+                'Pending': 'warning',
+                'Processing': 'info',
+                'Shipped': 'primary',
+                'Delivered': 'success',
+                'Cancelled': 'danger'
+            };
+            
+            tbody.innerHTML = ordersWithUsers.map(order => {
+                const statusColor = statusColors[order.status] || 'secondary';
+                return `
+                    <tr>
+                        <td>#${order.order_id}</td>
+                        <td>${order.userName}</td>
+                        <td>$${parseFloat(order.total_price).toFixed(2)}</td>
+                        <td><span class="badge bg-${statusColor}">${order.status || 'Pending'}</span></td>
+                        <td>${new Date(order.order_date).toLocaleDateString()}</td>
+                        <td>
+                            <button class="btn btn-sm btn-outline-primary" onclick="viewOrder(${order.order_id})" title="View Details">
+                                <i class="fas fa-eye"></i>
+                            </button>
+                            <button class="btn btn-sm btn-outline-success" onclick="updateOrderStatus(${order.order_id})" title="Update Status">
+                                <i class="fas fa-edit"></i>
+                            </button>
+                        </td>
+                    </tr>
+                `;
+            }).join('');
         } else {
             tbody.innerHTML = '<tr><td colspan="6" class="text-center text-danger">Error loading orders</td></tr>';
         }
@@ -830,21 +858,160 @@ async function viewOrder(id) {
         }
         
         const order = response.data.data;
+        const items = order.items || [];
+        
+        // Get user information
+        let userName = `User #${order.user_id}`;
+        let userEmail = '';
+        try {
+            const userResponse = await window.API.Users.getById(order.user_id);
+            if (userResponse.success && userResponse.data.data) {
+                userName = userResponse.data.data.name || userName;
+                userEmail = userResponse.data.data.email || '';
+            }
+        } catch (error) {
+            console.error('Error loading user info:', error);
+        }
+        
+        // Calculate totals
+        let subtotal = 0;
+        if (items.length > 0) {
+            subtotal = items.reduce((sum, item) => sum + parseFloat(item.total_price || 0), 0);
+        } else {
+            subtotal = parseFloat(order.total_price || 0);
+        }
+        const shipping = subtotal > 50 ? 0 : 9.99;
+        const tax = subtotal * 0.08;
+        const total = parseFloat(order.total_price || (subtotal + shipping + tax));
+        
+        // Status badge color
+        const statusColors = {
+            'Pending': 'warning',
+            'Processing': 'info',
+            'Shipped': 'primary',
+            'Delivered': 'success',
+            'Cancelled': 'danger'
+        };
+        const statusColor = statusColors[order.status] || 'secondary';
+        
+        // Build items HTML
+        let itemsHtml = '';
+        if (items.length > 0) {
+            itemsHtml = `
+                <div class="table-responsive mt-3">
+                    <table class="table table-sm table-bordered">
+                        <thead class="table-light">
+                            <tr>
+                                <th>Product ID</th>
+                                <th>Quantity</th>
+                                <th>Unit Price</th>
+                                <th class="text-end">Total</th>
+                            </tr>
+                        </thead>
+                        <tbody>
+                            ${items.map(item => `
+                                <tr>
+                                    <td>Product #${item.product_id}</td>
+                                    <td>${item.quantity || 1}</td>
+                                    <td>$${parseFloat(item.unit_price || 0).toFixed(2)}</td>
+                                    <td class="text-end"><strong>$${parseFloat(item.total_price || 0).toFixed(2)}</strong></td>
+                                </tr>
+                            `).join('')}
+                        </tbody>
+                    </table>
+                </div>
+            `;
+        } else {
+            itemsHtml = '<p class="text-muted mt-3">No items found for this order.</p>';
+        }
+        
         const modal = createModal('Order Details', `
             <div class="mb-3">
-                <strong>Order ID:</strong> ${order.order_id}<br>
-                <strong>User ID:</strong> ${order.user_id}<br>
-                <strong>Total Price:</strong> $${parseFloat(order.total_price).toFixed(2)}<br>
-                <strong>Status:</strong> <span class="badge bg-info">${order.status}</span><br>
-                <strong>Date:</strong> ${new Date(order.order_date).toLocaleString()}
+                <div class="row mb-3">
+                    <div class="col-md-6">
+                        <strong>Order ID:</strong> #${order.order_id}<br>
+                        <strong>Order Date:</strong> ${new Date(order.order_date || Date.now()).toLocaleString()}<br>
+                        <strong>Status:</strong> <span class="badge bg-${statusColor}">${order.status || 'Pending'}</span>
+                    </div>
+                    <div class="col-md-6">
+                        <strong>Customer:</strong> ${userName}<br>
+                        ${userEmail ? `<strong>Email:</strong> ${userEmail}<br>` : ''}
+                        <strong>User ID:</strong> ${order.user_id}
+                    </div>
+                </div>
+                <hr>
+                <h6 class="mb-2">Order Items:</h6>
+                ${itemsHtml}
+                <hr>
+                <div class="row">
+                    <div class="col-md-6 offset-md-6">
+                        <div class="d-flex justify-content-between mb-2">
+                            <span>Subtotal:</span>
+                            <span>$${subtotal.toFixed(2)}</span>
+                        </div>
+                        <div class="d-flex justify-content-between mb-2">
+                            <span>Shipping:</span>
+                            <span>${shipping === 0 ? 'Free' : '$' + shipping.toFixed(2)}</span>
+                        </div>
+                        <div class="d-flex justify-content-between mb-2">
+                            <span>Tax:</span>
+                            <span>$${tax.toFixed(2)}</span>
+                        </div>
+                        <hr>
+                        <div class="d-flex justify-content-between">
+                            <strong>Total:</strong>
+                            <strong>$${total.toFixed(2)}</strong>
+                        </div>
+                    </div>
+                </div>
             </div>
-        `, 'Close');
+        `, 'Close', 'Close');
         
         document.getElementById('modalConfirmBtn').onclick = () => {
             bootstrap.Modal.getInstance(document.getElementById('genericModal')).hide();
         };
+        
+        // Load product details for items
+        if (items.length > 0) {
+            loadProductDetailsForAdminOrder(items);
+        }
     } catch (error) {
         showToast('Error loading order: ' + (error.message || 'Unknown error'), 'danger');
+    }
+}
+
+// Load product details for admin order view
+async function loadProductDetailsForAdminOrder(items) {
+    const productPromises = items.map(async (item) => {
+        try {
+            const productResponse = await window.API.Products.getById(item.product_id);
+            if (productResponse.success && productResponse.data.data) {
+                return productResponse.data.data;
+            }
+        } catch (error) {
+            console.error(`Error loading product ${item.product_id}:`, error);
+        }
+        return null;
+    });
+    
+    const products = await Promise.all(productPromises);
+    
+    // Update the table with product names
+    const tableBody = document.querySelector('#genericModal .table tbody');
+    if (tableBody) {
+        tableBody.innerHTML = items.map((item, index) => {
+            const product = products[index];
+            const productName = product ? product.name : `Product #${item.product_id}`;
+            
+            return `
+                <tr>
+                    <td>${productName}</td>
+                    <td>${item.quantity || 1}</td>
+                    <td>$${parseFloat(item.unit_price || 0).toFixed(2)}</td>
+                    <td class="text-end"><strong>$${parseFloat(item.total_price || 0).toFixed(2)}</strong></td>
+                </tr>
+            `;
+        }).join('');
     }
 }
 

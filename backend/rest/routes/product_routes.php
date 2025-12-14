@@ -37,10 +37,10 @@ Flight::route('GET /api/products/category/@categoryId', function($categoryId) {
 // POST /api/products - Create new product (Admin only)
 Flight::route('POST /api/products', function() {
     try {
-        require_once __DIR__ . '/../middleware/AuthorizationMiddleware.php';
+        require_once __DIR__ . '/../../middleware/AuthorizationMiddleware.php';
         AuthorizationMiddleware::requireAdmin();
         
-        require_once __DIR__ . '/../middleware/ValidationMiddleware.php';
+        require_once __DIR__ . '/../../middleware/ValidationMiddleware.php';
         $data = ValidationMiddleware::validateJson(
             ['name', 'price'],
             [
@@ -63,7 +63,7 @@ Flight::route('POST /api/products', function() {
 // PUT /api/products/:id - Update product (Admin only)
 Flight::route('PUT /api/products/@id', function($id) {
     try {
-        require_once __DIR__ . '/../middleware/AuthorizationMiddleware.php';
+        require_once __DIR__ . '/../../middleware/AuthorizationMiddleware.php';
         AuthorizationMiddleware::requireAdmin();
         
         $data = json_decode(Flight::request()->getBody(), true);
@@ -78,7 +78,7 @@ Flight::route('PUT /api/products/@id', function($id) {
 // DELETE /api/products/:id - Delete product (Admin only)
 Flight::route('DELETE /api/products/@id', function($id) {
     try {
-        require_once __DIR__ . '/../middleware/AuthorizationMiddleware.php';
+        require_once __DIR__ . '/../../middleware/AuthorizationMiddleware.php';
         AuthorizationMiddleware::requireAdmin();
         
         $service = new ProductService();
@@ -92,7 +92,7 @@ Flight::route('DELETE /api/products/@id', function($id) {
 // PUT /api/products/:id/stock - Update product stock (Admin only)
 Flight::route('PUT /api/products/@id/stock', function($id) {
     try {
-        require_once __DIR__ . '/../middleware/AuthorizationMiddleware.php';
+        require_once __DIR__ . '/../../middleware/AuthorizationMiddleware.php';
         if (!AuthorizationMiddleware::requireAdmin()) {
             return; // Stop execution if not authorized
         }

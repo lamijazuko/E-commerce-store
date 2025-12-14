@@ -100,6 +100,9 @@ function loadPageContent(pageName) {
         case 'cart':
             loadCartPage();
             break;
+        case 'checkout':
+            loadCheckoutPage();
+            break;
         case 'login':
             loadLoginPage();
             break;
@@ -455,7 +458,12 @@ function renderProducts(productsToRender) {
         
         productsContainer.innerHTML = productsToRender.map(product => {
             const safeName = (product.name || '').replace(/'/g, "\\'").replace(/"/g, '&quot;');
-            const safeImage = product.image || 'https://via.placeholder.com/300x200?text=No+Image';
+            // Ensure image URL has proper protocol, fix partial URLs
+            let safeImage = product.image || 'https://via.placeholder.com/300x200?text=No+Image';
+            if (safeImage && !safeImage.startsWith('http://') && !safeImage.startsWith('https://')) {
+                // If it's a partial URL (like "300x200?text=No+Image"), prepend the full placeholder URL
+                safeImage = 'https://via.placeholder.com/' + safeImage;
+            }
             const rating = product.rating || 4.5;
             return `
             <div class="col-lg-4 col-md-6">

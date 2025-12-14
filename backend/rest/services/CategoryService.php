@@ -1,5 +1,5 @@
 <?php
-require_once __DIR__ . '/../rest/dao/CategoryDao.php';
+require_once __DIR__ . '/../dao/CategoryDao.php';
 
 class CategoryService {
     private $categoryDao;

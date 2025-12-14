@@ -50,6 +50,7 @@ require_once __DIR__ . '/dao/UserDao.php';
 require_once __DIR__ . '/dao/ProductDao.php';
 require_once __DIR__ . '/dao/CategoryDao.php';
 require_once __DIR__ . '/dao/OrderDao.php';
+require_once __DIR__ . '/dao/OrderItemDao.php';
 require_once __DIR__ . '/dao/CartDao.php';
 require_once __DIR__ . '/dao/ReviewDao.php';
 
@@ -60,12 +61,13 @@ require_once __DIR__ . '/../middleware/ValidationMiddleware.php';
 require_once __DIR__ . '/../middleware/LoggingMiddleware.php';
 
 // Load Services
-require_once __DIR__ . '/../services/UserService.php';
-require_once __DIR__ . '/../services/ProductService.php';
-require_once __DIR__ . '/../services/CategoryService.php';
-require_once __DIR__ . '/../services/OrderService.php';
-require_once __DIR__ . '/../services/CartService.php';
-require_once __DIR__ . '/../services/ReviewService.php';
+require_once __DIR__ . '/services/AuthService.php';
+require_once __DIR__ . '/services/UserService.php';
+require_once __DIR__ . '/services/ProductService.php';
+require_once __DIR__ . '/services/CategoryService.php';
+require_once __DIR__ . '/services/OrderService.php';
+require_once __DIR__ . '/services/CartService.php';
+require_once __DIR__ . '/services/ReviewService.php';
 
 // Enable request logging (optional)
 Flight::before('start', function() {
@@ -73,14 +75,14 @@ Flight::before('start', function() {
 });
 
 // Load Routes - Auth routes first
-require_once __DIR__ . '/../routes/auth_routes.php';
-require_once __DIR__ . '/../routes/user_routes.php';
-require_once __DIR__ . '/../routes/product_routes.php';
-require_once __DIR__ . '/../routes/category_routes.php';
-require_once __DIR__ . '/../routes/order_routes.php';
-require_once __DIR__ . '/../routes/cart_routes.php';
-require_once __DIR__ . '/../routes/review_routes.php';
-require_once __DIR__ . '/../routes/presentation_routes.php';
+require_once __DIR__ . '/routes/auth_routes.php';
+require_once __DIR__ . '/routes/user_routes.php';
+require_once __DIR__ . '/routes/product_routes.php';
+require_once __DIR__ . '/routes/category_routes.php';
+require_once __DIR__ . '/routes/order_routes.php';
+require_once __DIR__ . '/routes/cart_routes.php';
+require_once __DIR__ . '/routes/review_routes.php';
+require_once __DIR__ . '/routes/presentation_routes.php';
 
 // Error handler
 Flight::map('error', function($ex) {

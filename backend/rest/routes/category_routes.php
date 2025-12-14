@@ -26,10 +26,10 @@ Flight::route('GET /api/categories/@id', function($id) {
 // POST /api/categories - Create new category (Admin only)
 Flight::route('POST /api/categories', function() {
     try {
-        require_once __DIR__ . '/../middleware/AuthorizationMiddleware.php';
+        require_once __DIR__ . '/../../middleware/AuthorizationMiddleware.php';
         AuthorizationMiddleware::requireAdmin();
         
-        require_once __DIR__ . '/../middleware/ValidationMiddleware.php';
+        require_once __DIR__ . '/../../middleware/ValidationMiddleware.php';
         $data = ValidationMiddleware::validateJson(['name'], []);
         
         if ($data === null) {
@@ -47,7 +47,7 @@ Flight::route('POST /api/categories', function() {
 // PUT /api/categories/:id - Update category (Admin only)
 Flight::route('PUT /api/categories/@id', function($id) {
     try {
-        require_once __DIR__ . '/../middleware/AuthorizationMiddleware.php';
+        require_once __DIR__ . '/../../middleware/AuthorizationMiddleware.php';
         AuthorizationMiddleware::requireAdmin();
         
         $data = json_decode(Flight::request()->getBody(), true);
@@ -62,7 +62,7 @@ Flight::route('PUT /api/categories/@id', function($id) {
 // DELETE /api/categories/:id - Delete category (Admin only)
 Flight::route('DELETE /api/categories/@id', function($id) {
     try {
-        require_once __DIR__ . '/../middleware/AuthorizationMiddleware.php';
+        require_once __DIR__ . '/../../middleware/AuthorizationMiddleware.php';
         AuthorizationMiddleware::requireAdmin();
         
         $service = new CategoryService();

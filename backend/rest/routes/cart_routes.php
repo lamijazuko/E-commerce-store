@@ -4,8 +4,8 @@
 // GET /api/cart/user/:userId - Get cart by user ID (Authenticated - own cart only)
 Flight::route('GET /api/cart/user/@userId', function($userId) {
     try {
-        require_once __DIR__ . '/../middleware/AuthMiddleware.php';
-        require_once __DIR__ . '/../middleware/AuthorizationMiddleware.php';
+        require_once __DIR__ . '/../../middleware/AuthMiddleware.php';
+        require_once __DIR__ . '/../../middleware/AuthorizationMiddleware.php';
         
         // Users can only access their own cart, admins can access any
         $user = AuthMiddleware::authenticate();
@@ -32,7 +32,7 @@ Flight::route('GET /api/cart/user/@userId', function($userId) {
 // GET /api/cart/user/:userId/total - Get cart total (Owner or Admin)
 Flight::route('GET /api/cart/user/@userId/total', function($userId) {
     try {
-        require_once __DIR__ . '/../middleware/AuthMiddleware.php';
+        require_once __DIR__ . '/../../middleware/AuthMiddleware.php';
         $user = AuthMiddleware::authenticate();
         if (!$user) {
             Flight::json(['error' => true, 'message' => 'Authentication required'], 401);
@@ -56,7 +56,7 @@ Flight::route('GET /api/cart/user/@userId/total', function($userId) {
 // POST /api/cart - Add item to cart (Authenticated users only)
 Flight::route('POST /api/cart', function() {
     try {
-        require_once __DIR__ . '/../middleware/AuthMiddleware.php';
+        require_once __DIR__ . '/../../middleware/AuthMiddleware.php';
         $user = AuthMiddleware::authenticate();
         if (!$user) {
             Flight::json(['error' => true, 'message' => 'Authentication required'], 401);
@@ -64,7 +64,7 @@ Flight::route('POST /api/cart', function() {
         }
         Flight::set('user', $user);
         
-        require_once __DIR__ . '/../middleware/ValidationMiddleware.php';
+        require_once __DIR__ . '/../../middleware/ValidationMiddleware.php';
         $data = ValidationMiddleware::validateJson(
             ['product_id', 'quantity'],
             [
@@ -91,7 +91,7 @@ Flight::route('POST /api/cart', function() {
 // PUT /api/cart/:id - Update cart item quantity (Owner or Admin)
 Flight::route('PUT /api/cart/@id', function($id) {
     try {
-        require_once __DIR__ . '/../middleware/AuthMiddleware.php';
+        require_once __DIR__ . '/../../middleware/AuthMiddleware.php';
         $user = AuthMiddleware::authenticate();
         if (!$user) {
             Flight::json(['error' => true, 'message' => 'Authentication required'], 401);
@@ -99,7 +99,7 @@ Flight::route('PUT /api/cart/@id', function($id) {
         }
         
         // Check ownership
-        require_once __DIR__ . '/../rest/dao/CartDao.php';
+        require_once __DIR__ . '/../dao/CartDao.php';
         $cartDao = new CartDao();
         $cartItem = $cartDao->getById($id);
         
@@ -127,7 +127,7 @@ Flight::route('PUT /api/cart/@id', function($id) {
 // DELETE /api/cart/:id - Remove item from cart (Owner or Admin)
 Flight::route('DELETE /api/cart/@id', function($id) {
     try {
-        require_once __DIR__ . '/../middleware/AuthMiddleware.php';
+        require_once __DIR__ . '/../../middleware/AuthMiddleware.php';
         $user = AuthMiddleware::authenticate();
         if (!$user) {
             Flight::json(['error' => true, 'message' => 'Authentication required'], 401);
@@ -135,7 +135,7 @@ Flight::route('DELETE /api/cart/@id', function($id) {
         }
         
         // Check ownership
-        require_once __DIR__ . '/../rest/dao/CartDao.php';
+        require_once __DIR__ . '/../dao/CartDao.php';
         $cartDao = new CartDao();
         $cartItem = $cartDao->getById($id);
         
@@ -159,18 +159,20 @@ Flight::route('DELETE /api/cart/@id', function($id) {
 });
 
 // DELETE /api/cart/user/:userId - Clear user's cart (Owner or Admin)
-Flight::route('DELETE /api/cart/user/:userId', function($userId) {
+Flight::delete('/api/cart/user/@userId', function($userId) {
     try {
-        require_once __DIR__ . '/../middleware/AuthMiddleware.php';
+        require_once __DIR__ . '/../../middleware/AuthMiddleware.php';
         $user = AuthMiddleware::authenticate();
         if (!$user) {
             Flight::json(['error' => true, 'message' => 'Authentication required'], 401);
+            Flight::stop();
             return;
         }
         
         // Admin can clear any cart, users can only clear their own
         if ($user['role'] !== 'admin' && $user['user_id'] != $userId) {
             Flight::json(['error' => true, 'message' => 'Permission denied'], 403);
+            Flight::stop();
             return;
         }
         

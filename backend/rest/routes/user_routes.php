@@ -5,7 +5,7 @@
 Flight::route('GET /api/users', function() {
     try {
         // Require admin role
-        require_once __DIR__ . '/../middleware/AuthorizationMiddleware.php';
+        require_once __DIR__ . '/../../middleware/AuthorizationMiddleware.php';
         if (!AuthorizationMiddleware::requireAdmin()) {
             return; // Stop execution if not authorized
         }
@@ -21,7 +21,7 @@ Flight::route('GET /api/users', function() {
 // GET /api/users/:id - Get user by ID (Admin or own profile)
 Flight::route('GET /api/users/@id', function($id) {
     try {
-        require_once __DIR__ . '/../middleware/AuthMiddleware.php';
+        require_once __DIR__ . '/../../middleware/AuthMiddleware.php';
         $currentUser = AuthMiddleware::authenticate();
         
         if (!$currentUser) {
@@ -47,10 +47,10 @@ Flight::route('GET /api/users/@id', function($id) {
 Flight::route('POST /api/users', function() {
     try {
         // Require admin role
-        require_once __DIR__ . '/../middleware/AuthorizationMiddleware.php';
+        require_once __DIR__ . '/../../middleware/AuthorizationMiddleware.php';
         AuthorizationMiddleware::requireAdmin();
         
-        require_once __DIR__ . '/../middleware/ValidationMiddleware.php';
+        require_once __DIR__ . '/../../middleware/ValidationMiddleware.php';
         $data = ValidationMiddleware::validateJson(
             ['name', 'email', 'password'],
             [
@@ -74,8 +74,8 @@ Flight::route('POST /api/users', function() {
 // PUT /api/users/:id - Update user (Admin or own profile)
 Flight::route('PUT /api/users/@id', function($id) {
     try {
-        require_once __DIR__ . '/../middleware/AuthMiddleware.php';
-        require_once __DIR__ . '/../middleware/AuthorizationMiddleware.php';
+        require_once __DIR__ . '/../../middleware/AuthMiddleware.php';
+        require_once __DIR__ . '/../../middleware/AuthorizationMiddleware.php';
         
         $user = AuthMiddleware::authenticate();
         if (!$user) {
@@ -110,7 +110,7 @@ Flight::route('PUT /api/users/@id', function($id) {
 Flight::route('DELETE /api/users/@id', function($id) {
     try {
         // Require admin role
-        require_once __DIR__ . '/../middleware/AuthorizationMiddleware.php';
+        require_once __DIR__ . '/../../middleware/AuthorizationMiddleware.php';
         AuthorizationMiddleware::requireAdmin();
         
         $service = new UserService();
@@ -118,18 +118,6 @@ Flight::route('DELETE /api/users/@id', function($id) {
         Flight::json(['message' => 'User deleted successfully'], 200);
     } catch (Exception $e) {
         Flight::json(['error' => true, 'message' => $e->getMessage()], 400);
-    }
-});
-
-// POST /api/users/login - Authenticate user
-Flight::route('POST /api/users/login', function() {
-    try {
-        $data = json_decode(Flight::request()->getBody(), true);
-        $service = new UserService();
-        $user = $service->authenticate($data['email'] ?? '', $data['password'] ?? '');
-        Flight::json(['data' => $user, 'message' => 'Login successful'], 200);
-    } catch (Exception $e) {
-        Flight::json(['error' => true, 'message' => $e->getMessage()], 401);
     }
 });
 

@@ -59,7 +59,7 @@ Flight::route('GET /api/reviews/product/@productId/rating', function($productId)
 // POST /api/reviews - Create new review (Authenticated users only)
 Flight::route('POST /api/reviews', function() {
     try {
-        require_once __DIR__ . '/../middleware/AuthMiddleware.php';
+        require_once __DIR__ . '/../../middleware/AuthMiddleware.php';
         $user = AuthMiddleware::authenticate();
         if (!$user) {
             Flight::json(['error' => true, 'message' => 'Authentication required'], 401);
@@ -67,7 +67,7 @@ Flight::route('POST /api/reviews', function() {
         }
         Flight::set('user', $user);
         
-        require_once __DIR__ . '/../middleware/ValidationMiddleware.php';
+        require_once __DIR__ . '/../../middleware/ValidationMiddleware.php';
         $data = ValidationMiddleware::validateJson(
             ['product_id', 'rating'],
             [
@@ -94,7 +94,7 @@ Flight::route('POST /api/reviews', function() {
 // PUT /api/reviews/:id - Update review (Owner or Admin)
 Flight::route('PUT /api/reviews/@id', function($id) {
     try {
-        require_once __DIR__ . '/../middleware/AuthMiddleware.php';
+        require_once __DIR__ . '/../../middleware/AuthMiddleware.php';
         $currentUser = AuthMiddleware::authenticate();
         
         if (!$currentUser) {
@@ -128,7 +128,7 @@ Flight::route('PUT /api/reviews/@id', function($id) {
 // DELETE /api/reviews/:id - Delete review (Owner or Admin)
 Flight::route('DELETE /api/reviews/@id', function($id) {
     try {
-        require_once __DIR__ . '/../middleware/AuthMiddleware.php';
+        require_once __DIR__ . '/../../middleware/AuthMiddleware.php';
         $currentUser = AuthMiddleware::authenticate();
         
         if (!$currentUser) {
