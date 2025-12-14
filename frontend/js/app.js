@@ -1,5 +1,85 @@
 // App.js 
 
+// Global variables to store products and categories from API
+let products = [];
+let categories = [];
+
+// Load products and categories from API
+async function loadProductsAndCategories() {
+    try {
+        const [productsRes, categoriesRes] = await Promise.all([
+            window.API.Products.getAll(),
+            window.API.Categories.getAll()
+        ]);
+        
+        if (productsRes.success && productsRes.data.data) {
+            products = productsRes.data.data.map(p => {
+                // Ensure image URL has proper protocol, fix partial URLs
+                let imageUrl = p.image_url || 'https://via.placeholder.com/300x200?text=No+Image';
+                if (imageUrl && !imageUrl.startsWith('http://') && !imageUrl.startsWith('https://')) {
+                    // If it's a partial URL (like "300x200?text=No+Image"), prepend the full placeholder URL
+                    imageUrl = 'https://via.placeholder.com/' + imageUrl;
+                }
+                return {
+                    id: p.product_id,
+                    name: p.name,
+                    price: parseFloat(p.price),
+                    image: imageUrl,
+                    category_id: p.category_id,
+                    description: p.description || '',
+                    rating: 4.5 // Default rating, can fetch from reviews API if needed
+                };
+            });
+        }
+        
+        if (categoriesRes.success && categoriesRes.data.data) {
+            // Map category icons based on name
+            const categoryIcons = {
+                'Electronics': 'fas fa-laptop',
+                'Clothing': 'fas fa-tshirt',
+                'Home & Kitchen': 'fas fa-home',
+                'Accessories': 'fas fa-gem',
+                'Sports': 'fas fa-dumbbell',
+                'Books': 'fas fa-book'
+            };
+            
+            categories = categoriesRes.data.data.map(cat => {
+                const productCount = products.filter(p => p.category_id == cat.category_id).length;
+                return {
+                    id: cat.category_id,
+                    name: cat.name,
+                    icon: categoryIcons[cat.name] || 'fas fa-box',
+                    count: productCount,
+                    description: cat.description || ''
+                };
+            });
+        }
+    } catch (error) {
+        console.error('Error loading products/categories:', error);
+        showToast('Error loading products. Please refresh the page.', 'danger');
+    }
+}
+
+// Helper function to get category name by ID
+function getCategoryName(categoryId) {
+    const category = categories.find(c => c.id == categoryId);
+    return category ? category.name : 'Unknown';
+}
+
+// Helper function to get rating for a product (from reviews)
+async function getProductRating(productId) {
+    try {
+        const ratingRes = await window.API.Reviews.getAverageRating(productId);
+        if (ratingRes.success && ratingRes.data.data) {
+            return parseFloat(ratingRes.data.data.avg_rating || 4.5);
+        }
+    } catch (error) {
+        console.error('Error loading rating:', error);
+    }
+    return 4.5; // Default rating
+}
+
+// Legacy hardcoded products (kept for reference, but will be replaced)
 const sampleProducts = [
     // Electronics
     {
@@ -219,8 +299,14 @@ const sampleOrders = [
 ];
 
 // Home Page
-function loadHomePage() {
+async function loadHomePage() {
     const mainContent = document.getElementById('main-content');
+    
+    // Load products and categories first
+    if (products.length === 0 || categories.length === 0) {
+        await loadProductsAndCategories();
+    }
+    
     mainContent.innerHTML = `
         <div class="page-content fade-in">
             <!-- Hero Section -->
@@ -254,8 +340,8 @@ function loadHomePage() {
                             <h2 class="text-center mb-5">Shop by Category</h2>
                         </div>
                     </div>
-                    <div class="row g-4">
-                        ${sampleCategories.slice(0, 4).map(category => `
+                    <div class="row g-4" id="categories-section">
+                        ${categories.slice(0, 4).map(category => `
                             <div class="col-md-3 col-sm-6">
                                 <a href="#" class="category-card" onclick="showPageWithCategory('products', ${category.id});">
                                     <i class="${category.icon} fa-3x mb-3"></i>
@@ -276,22 +362,22 @@ function loadHomePage() {
                             <h2 class="text-center mb-5">Featured Products</h2>
                         </div>
                     </div>
-                    <div class="row g-4">
-                        ${sampleProducts.slice(0, 4).map(product => `
+                    <div class="row g-4" id="featured-products-section">
+                        ${products.slice(0, 4).map(product => `
                             <div class="col-lg-3 col-md-6">
                                 <div class="card product-card h-100" onclick="showProductDetail(${product.id})">
-                                    <img src="${product.image}" class="card-img-top" alt="${product.name}">
+                                    <img src="${product.image}" class="card-img-top" alt="${product.name}" onerror="this.src='https://via.placeholder.com/300x200?text=No+Image'">
                                     <div class="card-body d-flex flex-column">
                                         <h5 class="card-title">${product.name}</h5>
                                         <p class="card-text text-muted small">${product.description}</p>
                                         <div class="product-rating mb-2">
                                             ${generateStarRating(product.rating)}
-                                            <span class="ms-1">(${product.rating})</span>
+                                            <span class="ms-1">(${product.rating.toFixed(1)})</span>
                                         </div>
                                         <div class="mt-auto">
                                             <div class="d-flex justify-content-between align-items-center">
                                                 <span class="product-price">${formatPrice(product.price)}</span>
-                                                <button class="btn btn-primary btn-sm" onclick="event.stopPropagation(); addToCart(${product.id}, '${product.name}', ${product.price}, '${product.image}')">
+                                                <button class="btn btn-primary btn-sm" onclick="event.stopPropagation(); addToCart(${product.id}, '${product.name.replace(/'/g, "\\'")}', ${product.price}, '${product.image}')">
                                                     <i class="fas fa-cart-plus"></i>
                                                 </button>
                                             </div>
@@ -348,8 +434,14 @@ function loadHomePage() {
 }
 
 // Products Page
-function loadProductsPage() {
+async function loadProductsPage() {
     const mainContent = document.getElementById('main-content');
+    
+    // Load products and categories if not already loaded
+    if (products.length === 0 || categories.length === 0) {
+        await loadProductsAndCategories();
+    }
+    
     mainContent.innerHTML = `
         <div class="page-content fade-in">
             <div class="container py-5">
@@ -373,7 +465,7 @@ function loadProductsPage() {
                     <div class="col-md-6">
                         <select class="form-select" onchange="filterByCategory(this.value)">
                             <option value="">All Categories</option>
-                            ${sampleCategories.map(category => `
+                            ${categories.map(category => `
                                 <option value="${category.id}">${category.name}</option>
                             `).join('')}
                         </select>
@@ -382,29 +474,7 @@ function loadProductsPage() {
 
                 <!-- Products Grid -->
                 <div class="row g-4" id="products-grid">
-                    ${sampleProducts.map(product => `
-                        <div class="col-lg-4 col-md-6">
-                            <div class="card product-card h-100" onclick="showProductDetail(${product.id})">
-                                <img src="${product.image}" class="card-img-top" alt="${product.name}">
-                                <div class="card-body d-flex flex-column">
-                                    <h5 class="card-title">${product.name}</h5>
-                                    <p class="card-text text-muted small">${product.description}</p>
-                                    <div class="product-rating mb-2">
-                                        ${generateStarRating(product.rating)}
-                                        <span class="ms-1">(${product.rating})</span>
-                                    </div>
-                                    <div class="mt-auto">
-                                        <div class="d-flex justify-content-between align-items-center">
-                                            <span class="product-price">${formatPrice(product.price)}</span>
-                                            <button class="btn btn-primary btn-sm" onclick="event.stopPropagation(); addToCart(${product.id}, '${product.name}', ${product.price}, '${product.image}')">
-                                                <i class="fas fa-cart-plus"></i>
-                                            </button>
-                                        </div>
-                                    </div>
-                                </div>
-                            </div>
-                        </div>
-                    `).join('')}
+                    <div class="col-12 text-center"><div class="spinner-border" role="status"><span class="visually-hidden">Loading...</span></div></div>
                 </div>
             </div>
         </div>
@@ -414,15 +484,51 @@ function loadProductsPage() {
         const pageContent = mainContent.querySelector('.page-content');
         pageContent.classList.add('active');
         
-        // Reset filter to show all products when page loads
-        filterByCategory('');
+        // Render all products initially
+        renderProducts(products);
     }, 100);
 }
 
 // Product Detail Page
-function showProductDetail(productId) {
-    const product = sampleProducts.find(p => p.id === productId);
-    if (!product) return;
+async function showProductDetail(productId) {
+    let product = products.find(p => p.id === productId);
+    
+    // If product not in cache, fetch from API
+    if (!product) {
+        try {
+            const response = await window.API.Products.getById(productId);
+            if (response.success && response.data.data) {
+                const p = response.data.data;
+                // Ensure image URL has proper protocol, fix partial URLs
+                let imageUrl = p.image_url || 'https://via.placeholder.com/300x200?text=No+Image';
+                if (imageUrl && !imageUrl.startsWith('http://') && !imageUrl.startsWith('https://')) {
+                    // If it's a partial URL (like "300x200?text=No+Image"), prepend the full placeholder URL
+                    imageUrl = 'https://via.placeholder.com/' + imageUrl;
+                }
+                product = {
+                    id: p.product_id,
+                    name: p.name,
+                    price: parseFloat(p.price),
+                    image: imageUrl,
+                    category_id: p.category_id,
+                    description: p.description || '',
+                    rating: 4.5
+                };
+            } else {
+                showToast('Product not found', 'danger');
+                showPage('products');
+                return;
+            }
+        } catch (error) {
+            showToast('Error loading product', 'danger');
+            showPage('products');
+            return;
+        }
+    }
+    
+    // Get rating from reviews API
+    const rating = await getProductRating(productId);
+    product.rating = rating;
     
     const mainContent = document.getElementById('main-content');
     mainContent.innerHTML = `
@@ -438,13 +544,13 @@ function showProductDetail(productId) {
 
                 <div class="row">
                     <div class="col-md-6">
-                        <img src="${product.image}" class="img-fluid rounded shadow" alt="${product.name}">
+                        <img src="${product.image}" class="img-fluid rounded shadow" alt="${product.name}" onerror="this.src='https://via.placeholder.com/500x500?text=No+Image'">
                     </div>
                     <div class="col-md-6">
                         <h1 class="mb-3">${product.name}</h1>
                         <div class="product-rating mb-3">
                             ${generateStarRating(product.rating)}
-                            <span class="ms-2">${product.rating} (124 reviews)</span>
+                            <span class="ms-2">${product.rating.toFixed(1)} (reviews)</span>
                         </div>
                         <h2 class="product-price mb-4">${formatPrice(product.price)}</h2>
                         <p class="lead mb-4">${product.description}</p>
@@ -459,7 +565,7 @@ function showProductDetail(productId) {
                         </div>
                         
                         <div class="d-grid gap-2 d-md-flex">
-                            <button class="btn btn-primary btn-lg" onclick="addToCart(${product.id}, '${product.name}', ${product.price}, '${product.image}')">
+                            <button class="btn btn-primary btn-lg" onclick="addToCart(${product.id}, '${product.name.replace(/'/g, "\\'")}', ${product.price}, '${product.image}')">
                                 <i class="fas fa-cart-plus me-2"></i>Add to Cart
                             </button>
                             <button class="btn btn-outline-primary btn-lg">
@@ -492,8 +598,14 @@ function showProductDetail(productId) {
 }
 
 // Categories Page
-function loadCategoriesPage() {
+async function loadCategoriesPage() {
     const mainContent = document.getElementById('main-content');
+    
+    // Load categories if not already loaded
+    if (categories.length === 0) {
+        await loadProductsAndCategories();
+    }
+    
     mainContent.innerHTML = `
         <div class="page-content fade-in">
             <div class="container py-5">
@@ -505,12 +617,13 @@ function loadCategoriesPage() {
                 </div>
 
                 <div class="row g-4">
-                    ${sampleCategories.map(category => `
+                    ${categories.map(category => `
                         <div class="col-lg-4 col-md-6">
                             <div class="card category-card h-100 text-center" onclick="showPageWithCategory('products', ${category.id});">
                                 <div class="card-body">
                                     <i class="${category.icon} fa-4x text-primary mb-3"></i>
                                     <h4 class="card-title">${category.name}</h4>
+                                    ${category.description ? `<p class="card-text text-muted small">${category.description}</p>` : ''}
                                     <p class="card-text">${category.count} products available</p>
                                     <a href="#" class="btn btn-primary" onclick="event.stopPropagation(); showPageWithCategory('products', ${category.id});">
                                         Browse Products
@@ -615,7 +728,7 @@ function loadCartPage() {
                                     <strong>${formatPrice(calculateCartTotal() + (calculateCartTotal() > 50 ? 0 : 9.99) + (calculateCartTotal() * 0.08))}</strong>
                                 </div>
                                 <div class="d-grid gap-2">
-                                    <button class="btn btn-primary btn-lg" onclick="showToast('Checkout functionality would be implemented here!', 'info')">
+                                    <button class="btn btn-primary btn-lg" onclick="proceedToCheckout()">
                                         <i class="fas fa-credit-card me-2"></i>Proceed to Checkout
                                     </button>
                                     <a href="#" class="btn btn-outline-primary" onclick="showPage('products')">
@@ -635,6 +748,326 @@ function loadCartPage() {
         pageContent.classList.add('active');
     }, 100);
 }
+
+// Checkout Page
+async function loadCheckoutPage() {
+    const mainContent = document.getElementById('main-content');
+    
+    // Check if user is logged in
+    if (!user) {
+        showToast('Please login to proceed with checkout', 'warning');
+        showPage('login');
+        return;
+    }
+    
+    // Check if cart is empty
+    if (cart.length === 0) {
+        showToast('Your cart is empty', 'info');
+        showPage('cart');
+        return;
+    }
+    
+    const subtotal = calculateCartTotal();
+    const shipping = subtotal > 50 ? 0 : 9.99;
+    const tax = subtotal * 0.08;
+    const total = subtotal + shipping + tax;
+    
+    // Get user's address if available
+    const userAddress = user.address || '';
+    
+    mainContent.innerHTML = `
+        <div class="page-content fade-in">
+            <div class="container py-5">
+                <div class="row">
+                    <div class="col-12">
+                        <h1 class="mb-4">Checkout</h1>
+                        <nav aria-label="breadcrumb">
+                            <ol class="breadcrumb">
+                                <li class="breadcrumb-item"><a href="#" onclick="showPage('cart')">Cart</a></li>
+                                <li class="breadcrumb-item active">Checkout</li>
+                            </ol>
+                        </nav>
+                    </div>
+                </div>
+
+                <div class="row">
+                    <div class="col-lg-8">
+                        <div class="card mb-4">
+                            <div class="card-header">
+                                <h5 class="mb-0"><i class="fas fa-shipping-fast me-2"></i>Shipping Information</h5>
+                            </div>
+                            <div class="card-body">
+                                <form id="checkoutForm">
+                                    <div class="row mb-3">
+                                        <div class="col-md-6">
+                                            <label for="firstName" class="form-label">First Name *</label>
+                                            <input type="text" class="form-control" id="firstName" required>
+                                        </div>
+                                        <div class="col-md-6">
+                                            <label for="lastName" class="form-label">Last Name *</label>
+                                            <input type="text" class="form-control" id="lastName" required>
+                                        </div>
+                                    </div>
+                                    <div class="mb-3">
+                                        <label for="email" class="form-label">Email *</label>
+                                        <input type="email" class="form-control" id="checkoutEmail" value="${user.email || ''}" required>
+                                    </div>
+                                    <div class="mb-3">
+                                        <label for="phone" class="form-label">Phone Number *</label>
+                                        <input type="tel" class="form-control" id="phone" required>
+                                    </div>
+                                    <div class="mb-3">
+                                        <label for="address" class="form-label">Shipping Address *</label>
+                                        <input type="text" class="form-control" id="address" value="${userAddress}" required>
+                                    </div>
+                                    <div class="row mb-3">
+                                        <div class="col-md-6">
+                                            <label for="city" class="form-label">City *</label>
+                                            <input type="text" class="form-control" id="city" required>
+                                        </div>
+                                        <div class="col-md-6">
+                                            <label for="zipCode" class="form-label">ZIP Code *</label>
+                                            <input type="text" class="form-control" id="zipCode" required>
+                                        </div>
+                                    </div>
+                                    <div class="mb-3">
+                                        <label for="country" class="form-label">Country *</label>
+                                        <input type="text" class="form-control" id="country" value="United States" required>
+                                    </div>
+                                    <div class="form-check mb-3">
+                                        <input class="form-check-input" type="checkbox" id="sameAsBilling" checked>
+                                        <label class="form-check-label" for="sameAsBilling">
+                                            Billing address same as shipping address
+                                        </label>
+                                    </div>
+                                </form>
+                            </div>
+                        </div>
+
+                        <div class="card">
+                            <div class="card-header">
+                                <h5 class="mb-0"><i class="fas fa-money-bill-wave me-2"></i>Payment Method</h5>
+                            </div>
+                            <div class="card-body">
+                                <div class="alert alert-info">
+                                    <i class="fas fa-info-circle me-2"></i>
+                                    <strong>Cash on Delivery:</strong> Payment will be collected when your order is delivered.
+                                </div>
+                            </div>
+                        </div>
+                    </div>
+
+                    <div class="col-lg-4">
+                        <div class="card">
+                            <div class="card-header">
+                                <h5 class="mb-0">Order Summary</h5>
+                            </div>
+                            <div class="card-body">
+                                <div class="mb-3">
+                                    <h6>Items (${cart.length})</h6>
+                                    ${cart.map(item => `
+                                        <div class="d-flex justify-content-between mb-2">
+                                            <span>${item.name} x${item.quantity}</span>
+                                            <span>${formatPrice(item.price * item.quantity)}</span>
+                                        </div>
+                                    `).join('')}
+                                </div>
+                                <hr>
+                                <div class="d-flex justify-content-between mb-2">
+                                    <span>Subtotal:</span>
+                                    <span>${formatPrice(subtotal)}</span>
+                                </div>
+                                <div class="d-flex justify-content-between mb-2">
+                                    <span>Shipping:</span>
+                                    <span>${shipping === 0 ? 'Free' : formatPrice(shipping)}</span>
+                                </div>
+                                <div class="d-flex justify-content-between mb-2">
+                                    <span>Tax:</span>
+                                    <span>${formatPrice(tax)}</span>
+                                </div>
+                                <hr>
+                                <div class="d-flex justify-content-between mb-3">
+                                    <strong>Total:</strong>
+                                    <strong>${formatPrice(total)}</strong>
+                                </div>
+                                <button class="btn btn-primary btn-lg w-100" onclick="processCheckout()">
+                                    <i class="fas fa-lock me-2"></i>Place Order
+                                </button>
+                                <a href="#" class="btn btn-outline-secondary w-100 mt-2" onclick="showPage('cart')">
+                                    <i class="fas fa-arrow-left me-2"></i>Back to Cart
+                                </a>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+            </div>
+        </div>
+    `;
+    
+    
+    setTimeout(() => {
+        const pageContent = mainContent.querySelector('.page-content');
+        if (pageContent) {
+            pageContent.classList.add('active');
+        }
+    }, 100);
+}
+
+// Process checkout
+async function processCheckout() {
+    // Validate form
+    const form = document.getElementById('checkoutForm');
+    if (!form || !form.checkValidity()) {
+        if (form) form.reportValidity();
+        return;
+    }
+    
+    try {
+        showToast('Processing your order...', 'info');
+        
+        // Calculate totals
+        const subtotal = calculateCartTotal();
+        const shipping = subtotal > 50 ? 0 : 9.99;
+        const tax = subtotal * 0.08;
+        const total = subtotal + shipping + tax;
+        
+        // Sync cart with backend first
+        await syncCartToBackend();
+        
+        // Prepare order items from cart
+        const orderItems = cart.map(item => ({
+            product_id: item.id,
+            quantity: item.quantity
+        }));
+        
+        // Create order via API with items
+        const orderResponse = await window.API.Orders.create({
+            total_price: total,
+            status: 'Pending',
+            items: orderItems
+        });
+        
+        if (orderResponse.success && orderResponse.data.data) {
+            const order = orderResponse.data.data;
+            
+            // Clear cart
+            cart = [];
+            localStorage.removeItem('cart');
+            updateCartCount();
+            
+            // Clear backend cart
+            if (user && user.user_id) {
+                try {
+                    await window.API.Cart.clearCart(user.user_id);
+                } catch (error) {
+                    console.error('Error clearing backend cart:', error);
+                }
+            }
+            
+            // Show order confirmation
+            showOrderConfirmation(order);
+        } else {
+            showToast(orderResponse.data?.message || 'Failed to create order. Please try again.', 'danger');
+        }
+    } catch (error) {
+        console.error('Checkout error:', error);
+        showToast('An error occurred during checkout. Please try again.', 'danger');
+    }
+}
+
+// Sync localStorage cart to backend
+async function syncCartToBackend() {
+    if (!user || !user.user_id || cart.length === 0) {
+        return;
+    }
+    
+    try {
+        // Clear backend cart first
+        await window.API.Cart.clearCart(user.user_id);
+        
+        // Add all items from localStorage cart to backend
+        for (const item of cart) {
+            try {
+                await window.API.Cart.addItem({
+                    product_id: item.id,
+                    quantity: item.quantity
+                });
+            } catch (error) {
+                console.error(`Error adding item ${item.id} to backend cart:`, error);
+            }
+        }
+    } catch (error) {
+        console.error('Error syncing cart to backend:', error);
+        // Don't throw - allow checkout to continue even if sync fails
+    }
+}
+
+// Show order confirmation
+window.showOrderConfirmation = function showOrderConfirmation(order) {
+    const mainContent = document.getElementById('main-content');
+    
+    mainContent.innerHTML = `
+        <div class="page-content fade-in">
+            <div class="container py-5">
+                <div class="row justify-content-center">
+                    <div class="col-md-8">
+                        <div class="card text-center">
+                            <div class="card-body py-5">
+                                <div class="mb-4">
+                                    <i class="fas fa-check-circle fa-5x text-success"></i>
+                                </div>
+                                <h1 class="mb-3">Order Confirmed!</h1>
+                                <p class="lead text-muted mb-4">
+                                    Thank you for your purchase. Your order has been received and is being processed.
+                                </p>
+                                <div class="alert alert-info">
+                                    <strong>Order ID:</strong> #${order.order_id}<br>
+                                    <strong>Order Date:</strong> ${new Date(order.order_date || Date.now()).toLocaleDateString()}<br>
+                                    <strong>Total:</strong> ${formatPrice(order.total_price)}<br>
+                                    <strong>Status:</strong> ${order.status || 'Pending'}
+                                </div>
+                                <div class="mt-4">
+                                    <a href="#" class="btn btn-primary btn-lg me-2" onclick="showPage('orders')">
+                                        <i class="fas fa-list me-2"></i>View My Orders
+                                    </a>
+                                    <a href="#" class="btn btn-outline-primary btn-lg" onclick="showPage('home')">
+                                        <i class="fas fa-home me-2"></i>Continue Shopping
+                                    </a>
+                                </div>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+            </div>
+        </div>
+    `;
+    
+    setTimeout(() => {
+        const pageContent = mainContent.querySelector('.page-content');
+        if (pageContent) {
+            pageContent.classList.add('active');
+        }
+    }, 100);
+}
+
+// Proceed to checkout (called from cart page)
+function proceedToCheckout() {
+    if (!user) {
+        showToast('Please login to proceed with checkout', 'warning');
+        showPage('login');
+        return;
+    }
+    
+    if (cart.length === 0) {
+        showToast('Your cart is empty', 'info');
+        return;
+    }
+    
+    showPage('checkout');
+}
+
+// Make function globally accessible
+window.proceedToCheckout = proceedToCheckout;
 
 // Login Page
 function loadLoginPage() {
@@ -736,23 +1169,42 @@ function loadRegisterPage() {
     }, 100);
 }
 
-// Profile Page
-function loadProfilePage() {
+// Profile Page (Updated to use real API)
+async function loadProfilePage() {
     if (!user) {
+        showToast('Please login to view your profile', 'danger');
         showPage('login');
         return;
     }
     
+    // Load fresh user data from API
+    try {
+        const response = await window.API.Auth.getCurrentUser();
+        if (response.success && response.data.data) {
+            user = { ...response.data.data, token: user.token };
+            setCurrentUser(user);
+        }
+    } catch (error) {
+        console.error('Error loading user data:', error);
+    }
+    
     const mainContent = document.getElementById('main-content');
+    const roleBadge = user.role === 'admin' ? '<span class="badge bg-danger ms-2">Admin</span>' : '<span class="badge bg-secondary ms-2">User</span>';
+    
     mainContent.innerHTML = `
         <div class="page-content fade-in">
             <div class="container py-5">
                 <div class="row">
                     <div class="col-md-4">
-                        <div class="profile-card text-center">
-                            <img src="${user.avatar}" alt="Profile" class="profile-avatar mb-3">
-                            <h4>${user.name}</h4>
-                            <p class="mb-0">${user.email}</p>
+                        <div class="card text-center">
+                            <div class="card-body">
+                                <div class="mb-3">
+                                    <i class="fas fa-user-circle fa-5x text-primary"></i>
+                                </div>
+                                <h4>${user.name || 'User'}</h4>
+                                <p class="text-muted mb-2">${user.email}</p>
+                                ${roleBadge}
+                            </div>
                         </div>
                     </div>
                     <div class="col-md-8">
@@ -761,28 +1213,23 @@ function loadProfilePage() {
                                 <h5 class="mb-0">Profile Information</h5>
                             </div>
                             <div class="card-body">
-                                <form>
-                                    <div class="row">
-                                        <div class="col-md-6 mb-3">
-                                            <label class="form-label">First Name</label>
-                                            <input type="text" class="form-control" value="John">
-                                        </div>
-                                        <div class="col-md-6 mb-3">
-                                            <label class="form-label">Last Name</label>
-                                            <input type="text" class="form-control" value="Doe">
-                                        </div>
+                                <form onsubmit="handleProfileUpdate(event)">
+                                    <div class="mb-3">
+                                        <label class="form-label">Full Name</label>
+                                        <input type="text" class="form-control" id="profile-name" value="${user.name || ''}" required>
                                     </div>
                                     <div class="mb-3">
                                         <label class="form-label">Email</label>
-                                        <input type="email" class="form-control" value="${user.email}">
-                                    </div>
-                                    <div class="mb-3">
-                                        <label class="form-label">Phone</label>
-                                        <input type="tel" class="form-control" value="+1 (555) 123-4567">
+                                        <input type="email" class="form-control" id="profile-email" value="${user.email || ''}" required>
                                     </div>
                                     <div class="mb-3">
                                         <label class="form-label">Address</label>
-                                        <textarea class="form-control" rows="3">123 Main Street, City, State 12345</textarea>
+                                        <textarea class="form-control" id="profile-address" rows="3">${user.address || ''}</textarea>
+                                    </div>
+                                    <div class="mb-3">
+                                        <label class="form-label">Role</label>
+                                        <input type="text" class="form-control" value="${user.role || 'user'}" disabled>
+                                        <small class="text-muted">Role cannot be changed by user</small>
                                     </div>
                                     <button type="submit" class="btn btn-primary">Update Profile</button>
                                 </form>
@@ -800,9 +1247,35 @@ function loadProfilePage() {
     }, 100);
 }
 
-// Orders Page
-function loadOrdersPage() {
+// Handle profile update
+async function handleProfileUpdate(event) {
+    event.preventDefault();
+    if (!user) return;
+    
+    const name = document.getElementById('profile-name').value;
+    const email = document.getElementById('profile-email').value;
+    const address = document.getElementById('profile-address').value;
+    
+    try {
+        const response = await window.API.Users.update(user.user_id, { name, email, address });
+        if (response.success) {
+            user = { ...user, ...response.data.data, token: user.token };
+            setCurrentUser(user);
+            updateUserStatus();
+            showToast('Profile updated successfully!', 'success');
+        } else {
+            showToast(response.data.message || 'Error updating profile', 'danger');
+        }
+    } catch (error) {
+        console.error('Profile update error:', error);
+        showToast('Error updating profile', 'danger');
+    }
+}
+
+// Orders Page (Updated to use real API)
+async function loadOrdersPage() {
     if (!user) {
+        showToast('Please login to view your orders', 'danger');
         showPage('login');
         return;
     }
@@ -818,50 +1291,327 @@ function loadOrdersPage() {
                 </div>
 
                 <div class="row">
-                    ${sampleOrders.map(order => `
-                        <div class="col-12 mb-4">
-                            <div class="card order-card">
-                                <div class="card-body">
-                                    <div class="row align-items-center">
-                                        <div class="col-md-3">
-                                            <h6 class="mb-1">Order #${order.id}</h6>
-                                            <p class="text-muted mb-0">${formatDate(order.date)}</p>
-                                        </div>
-                                        <div class="col-md-4">
-                                            <h6 class="mb-1">Items</h6>
-                                            <ul class="list-unstyled mb-0">
-                                                ${order.items.map(item => `
-                                                    <li class="small">${item.name} x${item.quantity}</li>
-                                                `).join('')}
-                                            </ul>
-                                        </div>
-                                        <div class="col-md-2">
-                                            <h6 class="mb-1">Total</h6>
-                                            <strong>${formatPrice(order.total)}</strong>
-                                        </div>
-                                        <div class="col-md-2">
-                                            <span class="order-status status-${order.status}">${order.status}</span>
-                                        </div>
-                                        <div class="col-md-1">
-                                            <button class="btn btn-outline-primary btn-sm">
-                                                <i class="fas fa-eye"></i>
-                                            </button>
-                                        </div>
-                                    </div>
+                    <div class="col-12">
+                        <div id="orders-container">
+                            <div class="text-center py-5">
+                                <div class="spinner-border text-primary" role="status">
+                                    <span class="visually-hidden">Loading...</span>
                                 </div>
                             </div>
                         </div>
-                    `).join('')}
+                    </div>
                 </div>
             </div>
         </div>
     `;
     
+    // Load orders from API
+    try {
+        const response = await window.API.Orders.getUserOrders(user.user_id);
+        const container = document.getElementById('orders-container');
+        
+        if (response.success && response.data.data && response.data.data.length > 0) {
+            container.innerHTML = response.data.data.map(order => `
+                <div class="card mb-3">
+                    <div class="card-body">
+                        <div class="row align-items-center">
+                            <div class="col-md-2">
+                                <h6 class="mb-1">Order #${order.order_id}</h6>
+                                <p class="text-muted mb-0 small">${new Date(order.order_date).toLocaleDateString()}</p>
+                            </div>
+                            <div class="col-md-4">
+                                <p class="mb-0"><strong>Status:</strong> <span class="badge bg-info">${order.status || 'Pending'}</span></p>
+                            </div>
+                            <div class="col-md-3">
+                                <p class="mb-0"><strong>Total:</strong> ${formatPrice(parseFloat(order.total_price))}</p>
+                            </div>
+                            <div class="col-md-3 text-end">
+                                <button class="btn btn-outline-primary btn-sm" onclick="viewOrderDetails(${order.order_id})">
+                                    <i class="fas fa-eye me-1"></i>View Details
+                                </button>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+            `).join('');
+        } else {
+            container.innerHTML = `
+                <div class="alert alert-info text-center">
+                    <i class="fas fa-shopping-bag fa-3x mb-3"></i>
+                    <h4>No orders yet</h4>
+                    <p>You haven't placed any orders yet. Start shopping to see your orders here!</p>
+                    <a href="#" class="btn btn-primary" onclick="showPage('products')">Browse Products</a>
+                </div>
+            `;
+        }
+    } catch (error) {
+        console.error('Error loading orders:', error);
+        document.getElementById('orders-container').innerHTML = `
+            <div class="alert alert-danger">
+                <i class="fas fa-exclamation-triangle me-2"></i>Error loading orders. Please try again later.
+            </div>
+        `;
+    }
+    
     setTimeout(() => {
         const pageContent = mainContent.querySelector('.page-content');
-        pageContent.classList.add('active');
+        if (pageContent) {
+            pageContent.classList.add('active');
+        }
     }, 100);
 }
+
+// View order details
+async function viewOrderDetails(orderId) {
+    if (!user) {
+        showToast('Please login to view order details', 'warning');
+        showPage('login');
+        return;
+    }
+    
+    const mainContent = document.getElementById('main-content');
+    mainContent.innerHTML = `
+        <div class="page-content fade-in">
+            <div class="container py-5">
+                <div class="row">
+                    <div class="col-12">
+                        <div class="text-center py-5">
+                            <div class="spinner-border text-primary" role="status">
+                                <span class="visually-hidden">Loading...</span>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+            </div>
+        </div>
+    `;
+    
+    try {
+        const response = await window.API.Orders.getById(orderId);
+        
+        if (!response.success || !response.data.data) {
+            showToast('Order not found', 'danger');
+            showPage('orders');
+            return;
+        }
+        
+        const order = response.data.data;
+        const items = order.items || [];
+        
+        // Calculate totals from items if available
+        let subtotal = 0;
+        if (items.length > 0) {
+            subtotal = items.reduce((sum, item) => sum + parseFloat(item.total_price || 0), 0);
+        } else {
+            subtotal = parseFloat(order.total_price || 0);
+        }
+        
+        const shipping = subtotal > 50 ? 0 : 9.99;
+        const tax = subtotal * 0.08;
+        const total = parseFloat(order.total_price || (subtotal + shipping + tax));
+        
+        // Get status badge color
+        const statusColors = {
+            'Pending': 'warning',
+            'Processing': 'info',
+            'Shipped': 'primary',
+            'Delivered': 'success',
+            'Cancelled': 'danger'
+        };
+        const statusColor = statusColors[order.status] || 'secondary';
+        
+        mainContent.innerHTML = `
+            <div class="page-content fade-in">
+                <div class="container py-5">
+                    <div class="row">
+                        <div class="col-12">
+                            <nav aria-label="breadcrumb" class="mb-4">
+                                <ol class="breadcrumb">
+                                    <li class="breadcrumb-item"><a href="#" onclick="showPage('orders')">My Orders</a></li>
+                                    <li class="breadcrumb-item active">Order #${order.order_id}</li>
+                                </ol>
+                            </nav>
+                            <div class="d-flex justify-content-between align-items-center mb-4">
+                                <h1 class="mb-0">Order Details</h1>
+                                <span class="badge bg-${statusColor} fs-6">${order.status || 'Pending'}</span>
+                            </div>
+                        </div>
+                    </div>
+
+                    <div class="row">
+                        <div class="col-lg-8">
+                            <div class="card mb-4">
+                                <div class="card-header">
+                                    <h5 class="mb-0"><i class="fas fa-shopping-bag me-2"></i>Order Information</h5>
+                                </div>
+                                <div class="card-body">
+                                    <div class="row mb-3">
+                                        <div class="col-md-6">
+                                            <strong>Order ID:</strong> #${order.order_id}
+                                        </div>
+                                        <div class="col-md-6">
+                                            <strong>Order Date:</strong> ${new Date(order.order_date || Date.now()).toLocaleString()}
+                                        </div>
+                                    </div>
+                                    <div class="row">
+                                        <div class="col-md-6">
+                                            <strong>Status:</strong> <span class="badge bg-${statusColor}">${order.status || 'Pending'}</span>
+                                        </div>
+                                        <div class="col-md-6">
+                                            <strong>Total Amount:</strong> ${formatPrice(total)}
+                                        </div>
+                                    </div>
+                                </div>
+                            </div>
+
+                            <div class="card mb-4">
+                                <div class="card-header">
+                                    <h5 class="mb-0"><i class="fas fa-box me-2"></i>Order Items</h5>
+                                </div>
+                                <div class="card-body">
+                                    ${items.length > 0 ? `
+                                        <div class="table-responsive">
+                                            <table class="table table-hover">
+                                                <thead>
+                                                    <tr>
+                                                        <th>Product</th>
+                                                        <th>Price</th>
+                                                        <th>Quantity</th>
+                                                        <th class="text-end">Total</th>
+                                                    </tr>
+                                                </thead>
+                                                <tbody>
+                                                    ${items.map(item => `
+                                                        <tr>
+                                                            <td>
+                                                                <div class="d-flex align-items-center">
+                                                                    <div class="flex-grow-1">
+                                                                        <strong>Product #${item.product_id}</strong>
+                                                                    </div>
+                                                                </div>
+                                                            </td>
+                                                            <td>${formatPrice(item.unit_price || 0)}</td>
+                                                            <td>${item.quantity || 1}</td>
+                                                            <td class="text-end"><strong>${formatPrice(item.total_price || 0)}</strong></td>
+                                                        </tr>
+                                                    `).join('')}
+                                                </tbody>
+                                            </table>
+                                        </div>
+                                    ` : `
+                                        <div class="alert alert-info">
+                                            <i class="fas fa-info-circle me-2"></i>No items found for this order.
+                                        </div>
+                                    `}
+                                </div>
+                            </div>
+                        </div>
+
+                        <div class="col-lg-4">
+                            <div class="card">
+                                <div class="card-header">
+                                    <h5 class="mb-0">Order Summary</h5>
+                                </div>
+                                <div class="card-body">
+                                    <div class="d-flex justify-content-between mb-2">
+                                        <span>Subtotal:</span>
+                                        <span>${formatPrice(subtotal)}</span>
+                                    </div>
+                                    <div class="d-flex justify-content-between mb-2">
+                                        <span>Shipping:</span>
+                                        <span>${shipping === 0 ? 'Free' : formatPrice(shipping)}</span>
+                                    </div>
+                                    <div class="d-flex justify-content-between mb-2">
+                                        <span>Tax:</span>
+                                        <span>${formatPrice(tax)}</span>
+                                    </div>
+                                    <hr>
+                                    <div class="d-flex justify-content-between mb-3">
+                                        <strong>Total:</strong>
+                                        <strong>${formatPrice(total)}</strong>
+                                    </div>
+                                    <div class="d-grid gap-2">
+                                        <button class="btn btn-outline-primary" onclick="showPage('orders')">
+                                            <i class="fas fa-arrow-left me-2"></i>Back to Orders
+                                        </button>
+                                    </div>
+                                </div>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+            </div>
+        `;
+        
+        // Load product details for items
+        if (items.length > 0) {
+            await loadProductDetailsForOrder(items);
+        }
+        
+    } catch (error) {
+        console.error('Error loading order details:', error);
+        showToast('Error loading order details. Please try again.', 'danger');
+        showPage('orders');
+    }
+    
+    setTimeout(() => {
+        const pageContent = mainContent.querySelector('.page-content');
+        if (pageContent) {
+            pageContent.classList.add('active');
+        }
+    }, 100);
+}
+
+// Load product details for order items
+async function loadProductDetailsForOrder(items) {
+    const productPromises = items.map(async (item) => {
+        try {
+            const productResponse = await window.API.Products.getById(item.product_id);
+            if (productResponse.success && productResponse.data.data) {
+                return productResponse.data.data;
+            }
+        } catch (error) {
+            console.error(`Error loading product ${item.product_id}:`, error);
+        }
+        return null;
+    });
+    
+    const products = await Promise.all(productPromises);
+    
+    // Update the table with product names and images
+    const tableBody = document.querySelector('.table tbody');
+    if (tableBody) {
+        tableBody.innerHTML = items.map((item, index) => {
+            const product = products[index];
+            const productName = product ? product.name : `Product #${item.product_id}`;
+            const productImage = product ? (product.image_url || 'https://via.placeholder.com/50x50?text=No+Image') : 'https://via.placeholder.com/50x50?text=No+Image';
+            let safeImage = productImage;
+            if (safeImage && !safeImage.startsWith('http://') && !safeImage.startsWith('https://')) {
+                safeImage = 'https://via.placeholder.com/' + safeImage;
+            }
+            
+            return `
+                <tr>
+                    <td>
+                        <div class="d-flex align-items-center">
+                            <img src="${safeImage}" alt="${productName}" class="me-3" style="width: 50px; height: 50px; object-fit: cover; border-radius: 4px;" onerror="this.src='https://via.placeholder.com/50x50?text=No+Image'">
+                            <div class="flex-grow-1">
+                                <strong>${productName}</strong>
+                                ${product ? `<br><small class="text-muted">${product.description ? product.description.substring(0, 50) + '...' : ''}</small>` : ''}
+                            </div>
+                        </div>
+                    </td>
+                    <td>${formatPrice(item.unit_price || 0)}</td>
+                    <td>${item.quantity || 1}</td>
+                    <td class="text-end"><strong>${formatPrice(item.total_price || 0)}</strong></td>
+                </tr>
+            `;
+        }).join('');
+    }
+}
+
+// Make function globally accessible
+window.viewOrderDetails = viewOrderDetails;
 
 // About Page
 function loadAboutPage() {
@@ -927,20 +1677,30 @@ function loadAboutPage() {
     }, 100);
 }
 
-// Form handlers
-function handleLogin(event) {
+// Form handlers (Updated to use async functions)
+async function handleLogin(event) {
     event.preventDefault();
     const email = document.getElementById('loginEmail').value;
     const password = document.getElementById('loginPassword').value;
     
-    if (login(email, password)) {
-        // Login successful - handled in login function
-    } else {
-        showToast('Invalid email or password', 'error');
+    // Show loading state
+    const submitBtn = event.target.querySelector('button[type="submit"]');
+    const originalText = submitBtn.innerHTML;
+    submitBtn.disabled = true;
+    submitBtn.innerHTML = '<span class="spinner-border spinner-border-sm me-2"></span>Logging in...';
+    
+    try {
+        await login(email, password);
+    } catch (error) {
+        console.error('Login error:', error);
+        showToast('Login failed. Please try again.', 'danger');
+    } finally {
+        submitBtn.disabled = false;
+        submitBtn.innerHTML = originalText;
     }
 }
 
-function handleRegister(event) {
+async function handleRegister(event) {
     event.preventDefault();
     const name = document.getElementById('registerName').value;
     const email = document.getElementById('registerEmail').value;
@@ -948,14 +1708,29 @@ function handleRegister(event) {
     const confirmPassword = document.getElementById('confirmPassword').value;
     
     if (password !== confirmPassword) {
-        showToast('Passwords do not match', 'error');
+        showToast('Passwords do not match', 'danger');
         return;
     }
     
-    if (register(name, email, password)) {
-        
-    } else {
-        showToast('Registration failed. Please try again.', 'error');
+    if (password.length < 6) {
+        showToast('Password must be at least 6 characters', 'danger');
+        return;
+    }
+    
+    // Show loading state
+    const submitBtn = event.target.querySelector('button[type="submit"]');
+    const originalText = submitBtn.innerHTML;
+    submitBtn.disabled = true;
+    submitBtn.innerHTML = '<span class="spinner-border spinner-border-sm me-2"></span>Registering...';
+    
+    try {
+        await register(name, email, password);
+    } catch (error) {
+        console.error('Registration error:', error);
+        showToast('Registration failed. Please try again.', 'danger');
+    } finally {
+        submitBtn.disabled = false;
+        submitBtn.innerHTML = originalText;
     }
 }
 

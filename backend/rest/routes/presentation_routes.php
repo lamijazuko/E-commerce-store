@@ -90,5 +90,5 @@ Flight::route('GET /categories/@id/products', function($id) {
 });
 
 // Set views path
-Flight::set('flight.views.path', __DIR__ . '/../views');
+Flight::set('flight.views.path', __DIR__ . '/../../views');
 

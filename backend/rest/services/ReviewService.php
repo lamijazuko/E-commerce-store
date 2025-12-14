@@ -1,7 +1,7 @@
 <?php
-require_once __DIR__ . '/../rest/dao/ReviewDao.php';
-require_once __DIR__ . '/../rest/dao/ProductDao.php';
-require_once __DIR__ . '/../rest/dao/UserDao.php';
+require_once __DIR__ . '/../dao/ReviewDao.php';
+require_once __DIR__ . '/../dao/ProductDao.php';
+require_once __DIR__ . '/../dao/UserDao.php';
 
 class ReviewService {
     private $reviewDao;

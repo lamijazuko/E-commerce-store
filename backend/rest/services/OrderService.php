@@ -1,15 +1,18 @@
 <?php
-require_once __DIR__ . '/../rest/dao/OrderDao.php';
-require_once __DIR__ . '/../rest/dao/ProductDao.php';
-require_once __DIR__ . '/../rest/dao/CartDao.php';
+require_once __DIR__ . '/../dao/OrderDao.php';
+require_once __DIR__ . '/../dao/OrderItemDao.php';
+require_once __DIR__ . '/../dao/ProductDao.php';
+require_once __DIR__ . '/../dao/CartDao.php';
 
 class OrderService {
     private $orderDao;
+    private $orderItemDao;
     private $productDao;
     private $cartDao;
     
     public function __construct() {
         $this->orderDao = new OrderDao();
+        $this->orderItemDao = new OrderItemDao();
         $this->productDao = new ProductDao();
         $this->cartDao = new CartDao();
     }
@@ -62,7 +65,52 @@ class OrderService {
             throw new Exception("Invalid order status");
         }
         
-        return $this->orderDao->add($orderData);
+        // Extract items before creating order (items is not a column in Orders table)
+        $items = $orderData['items'] ?? [];
+        unset($orderData['items']); // Remove items from orderData to prevent array to string conversion
+        
+        // Create the order
+        $order = $this->orderDao->add($orderData);
+        
+        // If order_items are provided, save them
+        if (!empty($items) && is_array($items)) {
+            $orderItems = [];
+            foreach ($items as $item) {
+                // Get product to get current price
+                $product = $this->productDao->getById($item['product_id']);
+                if (!$product) {
+                    throw new Exception("Product not found: " . $item['product_id']);
+                }
+                
+                $unitPrice = $product['price'];
+                $quantity = $item['quantity'] ?? 1;
+                $totalPrice = $unitPrice * $quantity;
+                
+                $orderItems[] = [
+                    'order_id' => $order['order_id'],
+                    'product_id' => $item['product_id'],
+                    'quantity' => $quantity,
+                    'unit_price' => $unitPrice,
+                    'total_price' => $totalPrice
+                ];
+            }
+            
+            // Save all order items
+            $this->orderItemDao->addItems($orderItems);
+        }
+        
+        return $order;
+    }
+    
+    /**
+     * Get order with its items
+     */
+    public function getOrderWithItems($id) {
+        $order = $this->getOrderById($id);
+        if ($order) {
+            $order['items'] = $this->orderItemDao->getByOrderId($id);
+        }
+        return $order;
     }
     
     public function updateOrder($id, $orderData) {
